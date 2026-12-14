@@ -1,0 +1,77 @@
+{
+ "titulo": "Recaudación tributaria por habitante en Ecuador, 2024",
+ "anio": 2024,
+ "generado": "2026-12-14",
+ "impuestos": [
+  {
+   "id": "total",
+   "label": "Recaudación total",
+   "desc": "Todos los impuestos administrados por el SRI"
+  },
+  {
+   "id": "iva_interno",
+   "label": "IVA interno",
+   "desc": "Impuesto al Valor Agregado de operaciones internas"
+  },
+  {
+   "id": "iva_importaciones",
+   "label": "IVA importaciones",
+   "desc": "IVA cobrado en aduana sobre bienes importados"
+  },
+  {
+   "id": "renta_sociedades",
+   "label": "Renta de sociedades",
+   "desc": "Impuesto a la renta de empresas y otras sociedades"
+  },
+  {
+   "id": "renta_personas",
+   "label": "Renta de personas",
+   "desc": "Impuesto a la renta de personas naturales (con y sin RUC)"
+  },
+  {
+   "id": "isd",
+   "label": "Salida de divisas (ISD)",
+   "desc": "Impuesto a la Salida de Divisas"
+  },
+  {
+   "id": "ice",
+   "label": "Consumos especiales (ICE)",
+   "desc": "Impuesto a los Consumos Especiales, interno e importaciones"
+  },
+  {
+   "id": "vehiculos",
+   "label": "Vehículos",
+   "desc": "Impuesto a la propiedad de vehículos motorizados y transferencia de dominio"
+  },
+  {
+   "id": "contribuciones",
+   "label": "Contribuciones y regalías mineras",
+   "desc": "Contribuciones internas y externas registradas por el SRI e impuestos mineros"
+  },
+  {
+   "id": "otros",
+   "label": "Otros",
+   "desc": "Impuestos ambientales, activos en el exterior, intereses y multas tributarias, otros"
+  }
+ ],
+ "nacional": {
+  "poblacion": 17966573,
+  "recaudado": {
+   "total": 20111296615,
+   "iva_interno": 7657407108,
+   "iva_importaciones": 2380674424,
+   "renta_sociedades": 5925851161,
+   "renta_personas": 705059847,
+   "isd": 1272011517,
+   "ice": 754282409,
+   "vehiculos": 260465361,
+   "contribuciones": 986112469,
+   "otros": 169432321
+  }
+ },
+ "fuentes": [
+  "SRI, Estadísticas de recaudación 2024 (por provincia y cantón del domicilio del contribuyente)",
+  "INEC, Proyecciones poblacionales cantonales 2010–2035 (revisión 2024)",
+  "INEC, Clasificador Geográfico Estadístico 2022 y base cartográfica del CPV 2022"
+ ]
+}

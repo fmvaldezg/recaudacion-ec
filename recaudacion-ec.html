@@ -1,0 +1,937 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recaudación tributaria y compras públicas en Ecuador</title>
+<meta name="description" content="Mapa interactivo por provincia y cantón de la recaudación del SRI en 2024, de las compras públicas adjudicadas en 2025 (SERCOP) y de la relación entre ambas, por habitante, tipo de impuesto, tipo de compra, nivel de gobierno y área de obra.">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pmtiles@3.2.1/dist/pmtiles.js"></script>
+
+<style>
+:root {
+  --bg:        rgb(254,254,254);
+  --surface:   #ffffff;
+  --sf2:       #f6f6f6;
+  --border:    #e3e3e3;
+  --text:      #111111;
+  --text2:     #52514e;
+  --muted:     #888888;
+  --accent:    #FF5A5F;
+  --shadow:    rgba(0,0,0,0.07);
+  --teal:      #0d9488;
+  --r:         10px;
+  --r-sm:      6px;
+  --header-h:  56px;
+  --panel-w:   372px;
+  /* data viz */
+  --s-unit:    #2a78d6;   /* series: selected unit (filled) */
+  --s-nac:     #52514e;   /* series: Ecuador (outline) */
+  --grid:      #e1e0d9;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--s-unit); outline-offset: 2px; }
+
+/* ---------- header ---------- */
+header {
+  height: var(--header-h); flex: none; display: flex; align-items: center; gap: 24px;
+  padding: 0 18px; background: var(--surface); border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 4px var(--shadow); z-index: 3;
+}
+.logo { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.logo-mark { width: 22px; height: 22px; border-radius: 6px; flex: none;
+  background: linear-gradient(135deg, #3987e5 0 50%, #f47230 50% 100%); }
+.logo-name { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.logo-sub { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.stats { display: flex; gap: 22px; margin-left: auto; }
+@media (max-width: 1100px) { .stats .stat:last-child { display: none; } }
+.stat { display: flex; flex-direction: column; line-height: 1.15; }
+.stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.stat-value { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---------- layout ---------- */
+main { flex: 1; display: flex; min-height: 0; }
+#panel {
+  width: var(--panel-w); flex: none; overflow-y: auto; background: var(--surface);
+  border-right: 1px solid var(--border); z-index: 2;
+}
+#mapwrap { flex: 1; position: relative; min-width: 0; }
+#map { position: absolute; inset: 0; }
+
+.section { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.section:last-child { border-bottom: 0; }
+.label { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted);
+  margin: 0 0 6px; font-weight: 600; }
+.field { margin-bottom: 12px; }
+.field:last-child { margin-bottom: 0; }
+select {
+  width: 100%; padding: 7px 30px 7px 10px; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center;
+  appearance: none; cursor: pointer;
+}
+select:hover { background-color: var(--sf2); }
+.seg { display: flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; background: var(--surface); padding: 6px 4px; cursor: pointer; font-size: 12px;
+  border-right: 1px solid var(--border); white-space: nowrap;
+}
+.seg button:last-child { border-right: 0; }
+.seg button:hover:not(:disabled) { background: var(--sf2); }
+.seg button[aria-pressed="true"], .seg button[aria-pressed="true"]:hover { background: var(--text); color: #fff; font-weight: 600; }
+.seg button:disabled { color: #c3c2b7; cursor: not-allowed; }
+.seg.wrap { flex-wrap: wrap; }
+.seg.wrap button { flex: 1 1 50%; border-bottom: 1px solid var(--border); }
+.seg.wrap button:nth-child(2n) { border-right: 0; }
+.seg.wrap button:nth-last-child(-n+2) { border-bottom: 0; }
+.seg.mini button { padding: 3px 4px; font-size: 11px; }
+#seg-tema button { white-space: normal; line-height: 1.2; }
+.note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+/* ---------- legend ---------- */
+#legend-title { font-weight: 600; margin-bottom: 2px; }
+#legend-sub { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.lg-row { display: flex; align-items: center; gap: 8px; height: 20px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.sw { width: 26px; height: 14px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px rgba(11,11,11,.08); }
+.sw-nodata { background: #fff; box-shadow: inset 0 0 0 1px var(--border); }
+.lg-extra { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+#legend-loading { font-size: 12px; color: var(--muted); display: none; }
+
+/* ---------- ranking ---------- */
+.rank-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.rank-head .label { margin: 0; }
+.rank-head .seg { width: 140px; flex: none; }
+ol.rank { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
+ol.rank li { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: baseline;
+  padding: 4px 6px; margin: 0 -6px; border-radius: var(--r-sm); cursor: pointer; }
+ol.rank li:hover { background: var(--sf2); }
+ol.rank li.on { background: #f2f7fd; box-shadow: inset 3px 0 0 var(--s-unit); }
+ol.rank .pos-n { color: var(--muted); font-size: 11px; text-align: right; }
+ol.rank .ctx { display: block; font-size: 11px; color: var(--muted); }
+ol.rank .v { font-weight: 600; }
+
+/* ---------- detail ---------- */
+#detail-empty { color: var(--muted); }
+.d-title { font-size: 15px; font-weight: 700; margin: 0; }
+.d-ctx { font-size: 12px; color: var(--muted); margin: 2px 0 10px; }
+.badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--sf2);
+  color: var(--text2); border: 1px solid var(--border); margin: 0 4px 8px 0; }
+.kpis { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.kpi { background: var(--sf2); border-radius: var(--r-sm); padding: 7px 9px; }
+.kpi .stat-value { font-size: 14px; }
+.kpi-sub { font-size: 11px; color: var(--muted); margin-top: 1px; font-variant-numeric: tabular-nums; }
+.d-rel { margin: 0 0 6px; color: var(--text2); }
+td.grp { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: 600; padding-top: 10px; }
+.series-key { display: flex; gap: 14px; font-size: 12px; color: var(--text2); margin: 6px 0 8px; }
+.key { display: inline-flex; align-items: center; gap: 5px; }
+.key-u { width: 14px; height: 7px; background: var(--s-unit); border-radius: 0 3px 3px 0; }
+.key-n { width: 14px; height: 10px; border: 1.5px solid var(--s-nac); border-radius: 2px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: 600;
+  text-align: right; padding: 0 0 4px 6px; }
+th:first-child { text-align: left; padding-left: 0; }
+td { padding: 5px 0 5px 6px; text-align: right; border-top: 1px solid var(--border); vertical-align: top; white-space: nowrap; }
+td:first-child { text-align: left; padding-left: 0; white-space: normal; }
+tr.on td { background: #f2f7fd; }
+tr.on td:first-child { box-shadow: inset 3px 0 0 var(--s-unit); padding-left: 6px; }
+tr.sum td { font-weight: 700; }
+.cat-name { display: block; margin-bottom: 4px; }
+.track { position: relative; height: 10px; }
+.bu { position: absolute; left: 0; top: 2px; height: 6px; background: var(--s-unit); border-radius: 0 3px 3px 0; }
+.bn { position: absolute; left: 0; top: 0; height: 10px; border: 1.5px solid var(--s-nac); border-radius: 2px; }
+.pos { color: #184f95; } .neg { color: #8c2828; }
+.sub-h { font-weight: 600; margin: 16px 0 4px; }
+.dim { color: var(--muted); }
+
+/* ---------- methodology & downloads ---------- */
+details summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; }
+details summary::-webkit-details-marker { display: none; }
+details summary::after { content: "+"; color: var(--muted); font-weight: 400; }
+details[open] summary::after { content: "–"; }
+.method p { margin: 8px 0; color: var(--text2); }
+.dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; margin-top: 8px; font-size: 12px; }
+.dl a { color: var(--teal); text-decoration: none; font-weight: 600; }
+.dl a:hover { text-decoration: underline; }
+.foot { font-size: 11px; color: var(--muted); }
+.foot a { color: inherit; }
+
+/* ---------- map overlays ---------- */
+.search { position: absolute; top: 12px; left: 12px; width: 300px; z-index: 2; }
+.search input {
+  width: 100%; padding: 9px 12px 9px 32px; border: 1px solid var(--border); border-radius: var(--r);
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Ccircle cx='6' cy='6' r='4.5' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3Cpath d='M9.5 9.5L13 13' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat 11px center;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+.results { list-style: none; margin: 4px 0 0; padding: 4px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); box-shadow: 0 4px 14px rgba(0,0,0,.1); display: none; max-height: 320px; overflow-y: auto; }
+.results li { padding: 6px 8px; border-radius: var(--r-sm); cursor: pointer; }
+.results li[aria-selected="true"], .results li:hover { background: var(--sf2); }
+.results .ctx { font-size: 11px; color: var(--muted); display: block; }
+#tooltip {
+  position: absolute; z-index: 3; pointer-events: none; display: none; max-width: 260px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm);
+  box-shadow: 0 4px 14px rgba(0,0,0,.12); padding: 7px 10px; font-size: 12px;
+}
+#tooltip .tt-name { font-weight: 600; font-size: 13px; }
+#tooltip .tt-val { font-size: 14px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+#tooltip .tt-note { color: var(--muted); margin-top: 2px; }
+#panel-toggle { display: none; }
+.maplibregl-ctrl-attrib { font-size: 10px; }
+
+/* ---------- mobile: panel becomes a bottom sheet ---------- */
+@media (max-width: 760px) {
+  .stats, .logo-sub { display: none; }
+  header { padding: 0 16px; }
+  main { flex-direction: column-reverse; }
+  #panel { width: 100%; height: 46vh; border-right: 0; border-top: 1px solid var(--border);
+    box-shadow: 0 -2px 10px var(--shadow); transition: height .2s; }
+  #panel.collapsed { height: 44px; overflow: hidden; }
+  #panel-toggle { display: flex; width: 100%; justify-content: space-between; align-items: center;
+    padding: 12px 16px; border: 0; border-bottom: 1px solid var(--border); background: var(--surface);
+    font-weight: 600; cursor: pointer; position: sticky; top: 0; z-index: 1; }
+  .search { left: 16px; right: 56px; width: auto; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="logo-mark" aria-hidden="true"></div>
+    <div style="min-width:0">
+      <div class="logo-name">Recaudación y compras públicas en Ecuador</div>
+      <div class="logo-sub">SRI 2024 · SERCOP 2025 · dólares por habitante</div>
+    </div>
+  </div>
+  <div class="stats" id="stats" aria-label="Totales nacionales"></div>
+</header>
+
+<main>
+  <aside id="panel" aria-label="Controles y detalle">
+    <button id="panel-toggle" aria-expanded="true">Opciones y detalle <span aria-hidden="true">▾</span></button>
+
+    <div class="section">
+      <div class="field">
+        <p class="label" id="lbl-nivel">Nivel territorial</p>
+        <div class="seg" id="seg-nivel" role="group" aria-labelledby="lbl-nivel"></div>
+      </div>
+      <div class="field">
+        <p class="label" id="lbl-tema">Tema</p>
+        <div class="seg" id="seg-tema" role="group" aria-labelledby="lbl-tema"></div>
+      </div>
+      <div class="field">
+        <label class="label" for="sel-imp" id="lbl-imp">Impuesto</label>
+        <select id="sel-imp"></select>
+        <div class="note" id="imp-desc"></div>
+      </div>
+      <div class="field" id="field-med">
+        <p class="label" id="lbl-med">Medida</p>
+        <div class="seg wrap" id="seg-med" role="group" aria-labelledby="lbl-med"></div>
+      </div>
+    </div>
+
+    <div class="section" aria-live="polite">
+      <div id="legend-title"></div>
+      <div id="legend-sub"></div>
+      <div id="legend-loading">Cargando datos…</div>
+      <div id="legend-rows"></div>
+    </div>
+
+    <div class="section" id="detail" aria-live="polite">
+      <p class="label">Detalle</p>
+      <div id="detail-empty">Haga clic en una unidad del mapa, en el ranking, o búsquela por nombre.</div>
+      <div id="detail-body"></div>
+    </div>
+
+    <div class="section">
+      <div class="rank-head">
+        <p class="label" id="rank-title">Ranking</p>
+        <div class="seg mini" id="seg-rank" role="group" aria-label="Orden del ranking">
+          <button type="button" data-v="desc" aria-pressed="true">Mayores</button>
+          <button type="button" data-v="asc" aria-pressed="false">Menores</button>
+        </div>
+      </div>
+      <ol class="rank" id="rank"></ol>
+    </div>
+
+    <div class="section method">
+      <details>
+        <summary>Metodología y notas</summary>
+        <p><b>Fuentes.</b> Servicio de Rentas Internas (SRI), estadísticas de recaudación 2024 por provincia y cantón. INEC, proyecciones de población cantonal 2010–2035 (revisión 2024), población a 2024. Límites cantonales y provinciales del Censo 2022 (INEC).</p>
+        <p><b>Domicilio tributario.</b> El SRI registra cada pago en el cantón del domicilio del contribuyente, no donde ocurre la venta, el consumo o la producción. Una empresa con matriz en Quito o Guayaquil paga ahí el IVA y la renta de todas sus ventas del país. Por eso estas cifras miden <i>dónde se declaran</i> los impuestos, no dónde se genera la actividad económica.</p>
+        <p><b>Tipos de impuesto.</b> IVA interno e IVA de importaciones son los subgrupos del SRI. La renta se separa por tipo de contribuyente: <i>sociedades</i>, y <i>personas</i>, que suma personas naturales con RUC y contribuyentes sin RUC (por ejemplo, retenciones). El ICE incluye operaciones internas e importaciones. Vehículos incluye el impuesto a la propiedad y la transferencia de dominio. «Contribuciones y regalías mineras» agrupa las contribuciones registradas por el SRI y los impuestos mineros. «Otros» reúne impuestos ambientales, activos en el exterior, intereses y multas.</p>
+        <p><b>Casos extremos.</b> Cantones pequeños con una gran empresa domiciliada (por ejemplo, minería en El Pangui y Yantzaza) tienen valores por habitante muy altos. Los colores usan clases por cuantiles para que esos extremos no aplanen el resto del mapa.</p>
+        <p><b>Cobertura de la recaudación.</b> No incluye impuestos municipales (predial, patentes, alcabalas) ni aranceles aduaneros. Alrededor del 0,1 % de la recaudación tenía una combinación provincia–cantón inconsistente y no se asignó a ningún cantón.</p>
+        <p><b>Compras públicas 2025.</b> Monto adjudicado en los procesos de contratación publicados en 2025 en el sistema de SERCOP (datos abiertos OCDS, copia del OCP Data Registry con corte al 10 de noviembre de 2026). Es dinero comprometido en contratos, no presupuesto ejecutado ni pagado. No incluye ínfimas cuantías, transferencias, sueldos ni gasto fuera del sistema de SERCOP. Como control, las obras adjudicadas por gobiernos locales (917 M USD) son del mismo orden que su inversión en activos no financieros de enero a octubre de 2025 según el Ministerio de Economía (1.084 M USD).</p>
+        <p><b>Dónde se cuentan las compras.</b> Cada compra se asigna al cantón de la sede de la entidad compradora, no al lugar de la obra. Las compras de CELEC, Petroecuador o los ministerios caen en Quito o Guayaquil, y las de cada prefectura en la capital de su provincia. El indicador más territorial es «Gobiernos locales»; dentro de él, «Municipios» es el que mejor corresponde a cada cantón.</p>
+        <p><b>Clasificación.</b> El tipo de compra viene de SERCOP. El nivel de gobierno y el área de cada obra se asignaron con reglas sobre el nombre de la entidad y la descripción del proceso; unos 100 M USD de obras quedaron como «otras». Se usa el monto adjudicado porque el monto de contrato tiene errores de digitación de miles de millones. El catálogo electrónico está incompleto: la fuente no trae sus órdenes de enero, abril, mayo, julio, octubre y diciembre de 2025.</p>
+        <p><b>Compras ÷ recaudación.</b> Dólares adjudicados en 2025 por cada 100 dólares recaudados por el SRI en 2024 en la misma unidad. En azul, la unidad recauda más de lo que sus entidades contratan; en naranja, contratan más de lo que recauda. Mezcla dos años y dos criterios de ubicación (domicilio del contribuyente y sede de la entidad), así que sirve para comparar unidades, no como balance fiscal.</p>
+      </details>
+    </div>
+
+    <div class="section">
+      <details>
+        <summary>Descargar datos (CSV)</summary>
+        <div class="dl">
+          <span>Provincias</span><a href="assets/descargas/provincia_recaudacion_2024.csv" download>CSV</a>
+          <span>Cantones</span><a href="assets/descargas/canton_recaudacion_2024.csv" download>CSV</a>
+          <span>Compras 2025 · provincias</span><a href="assets/descargas/provincia_compras_2025.csv" download>CSV</a>
+          <span>Compras 2025 · cantones</span><a href="assets/descargas/canton_compras_2025.csv" download>CSV</a>
+        </div>
+        <p class="foot" style="margin-top:8px">Columnas <code>*_usd</code>: dólares; <code>*_usd_hab</code>: dólares por habitante.</p>
+      </details>
+    </div>
+  </aside>
+
+  <div id="mapwrap">
+    <div id="map" role="region" aria-label="Mapa"></div>
+    <div class="search" role="search">
+      <input id="search" type="search" placeholder="Buscar provincia o cantón" autocomplete="off"
+             aria-label="Buscar provincia o cantón" aria-controls="results" aria-autocomplete="list">
+      <ul class="results" id="results" role="listbox"></ul>
+    </div>
+    <div id="tooltip" role="tooltip"></div>
+  </div>
+</main>
+
+<noscript><p style="padding:20px">Este mapa necesita JavaScript.</p></noscript>
+
+<script>
+"use strict";
+// ======================================================================
+// Config
+// ======================================================================
+const LEVELS = ["provincia", "canton"];
+const LEVEL_LABEL = { provincia: "Provincia", canton: "Cantón" };
+const LEVEL_PLURAL = { provincia: "provincias", canton: "cantones" };
+const ECUADOR = [[-81.15, -5.05], [-75.15, 1.5]]; // mainland
+// Sequential ramps (one hue, light -> dark). Blue = recaudación (pop-change-ec ramp), orange = compras.
+const SEQ = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#1c5cab", "#0d366b"];
+const SEQ_COM = ["#fde3d3", "#f9c0a0", "#f69a6b", "#f47230", "#c4521a", "#8a3410"];
+// Diverging (compras por cada $100 recaudados): blue arm = recauda más, gray = parecido, orange arm = contrata más.
+// Breaks are symmetric on a log scale around 100 (÷/× 1.1, 3, 10).
+const DIV = ["#1c5cab", "#5b9be6", "#9ec5f4", "#ececec", "#f7a77a", "#e8692a", "#a8400f"];
+const DIV_EDGES = [10, 33, 90, 110, 300, 1000];
+const ZERO = "#f0efec", NODATA = "#ffffff";
+const TEMAS = [["rec", "Recaudación"], ["com", "Compras"], ["rel", "Compras ÷ recaudación"]];
+const TEMA_LONG = { rec: "Recaudación 2024", com: "Compras públicas 2025", rel: "Compras 2025 por cada $100 recaudados en 2024" };
+const VAR_LABEL = { rec: "Impuesto", com: "Compras", rel: "Compras comparadas" };
+const REL_IDS = ["total", "gad", "municipal", "obras"];
+function medidas() {
+  if (state.tema === "rel") return [["r100", "Por cada $100 recaudados"]];
+  const com = state.tema === "com";
+  return [["pc", "USD por habitante"], ["usd", com ? "Monto (USD)" : "Recaudación (USD)"],
+          ["part", com ? "% de las compras" : "% de la recaudación"], ["nac", "% del total nacional"]];
+}
+const MED_SHORT = { pc: "USD por habitante", usd: "monto", part: "% del total de la unidad", nac: "% del total nacional", r100: "por cada $100 recaudados" };
+const RANK_N = 10;
+
+// ======================================================================
+// State, data cache, formatting
+// ======================================================================
+const state = { nivel: "canton", tema: "rec", v: "total", med: "pc", sel: null, selNivel: null, orden: "desc" };
+let META = null, CM = null;   // recaudación meta, compras meta
+const cache = new Map();
+function load(nivel, file) {
+  const key = nivel + "/" + file;
+  if (!cache.has(key)) {
+    cache.set(key, fetch(`assets/data/${key}.json`).then(r => {
+      if (!r.ok) throw new Error(`${key}: HTTP ${r.status}`);
+      return r.json();
+    }));
+  }
+  return cache.get(key);
+}
+
+const nfCache = {};
+function nf(d) { return nfCache[d] || (nfCache[d] = new Intl.NumberFormat("es-EC", { minimumFractionDigits: d, maximumFractionDigits: d })); }
+const ok = v => v !== null && v !== undefined && Number.isFinite(v);
+function fmt(v, d = 0) { return ok(v) ? nf(d).format(v) : "—"; }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+// decimals so that a value shows ~2 significant digits (max 3 decimals)
+const sigD = v => v === 0 ? 0 : Math.max(0, Math.min(3, 1 - Math.floor(Math.log10(Math.abs(v)))));
+function sig2(v) { if (!(v > 0)) return v; const e = 10 ** (Math.floor(Math.log10(v)) - 1); return Math.round(v / e) * e; }
+
+function fmtUSD(v) {
+  if (!ok(v)) return "—";
+  const a = Math.abs(v);
+  if (a >= 1e6) return "$" + fmt(v / 1e6, a >= 1e8 ? 0 : 1) + " M";
+  if (a >= 1e3) return "$" + fmt(v / 1e3, a >= 1e4 ? 0 : 1) + " mil";
+  return "$" + fmt(v, 0);
+}
+const fmtPC = v => ok(v) ? "$" + fmt(v, v > 0 && v < 10 ? 2 : 0) : "—";
+const fmtPct = v => ok(v) ? fmt(v, v === 0 ? 0 : v < 1 ? sigD(v) : 1) + " %" : "—";
+const fmtR = v => ok(v) ? "$" + fmt(v, v > 0 && v < 10 ? 1 : 0) : "—";
+function fmtVal(v, med = state.med) {
+  return med === "pc" ? fmtPC(v) : med === "usd" ? fmtUSD(v) : med === "r100" ? fmtR(v) : fmtPct(v);
+}
+// legend edges: rounded to 2 significant digits already
+function fmtEdge(v, med = state.med) {
+  if (med === "usd") return fmtUSD(v);
+  if (med === "pc" || med === "r100") return "$" + fmt(v, sigD(v) && v < 10 ? sigD(v) : 0);
+  return fmt(v, sigD(v)) + " %";
+}
+const ratio = (a, b) => (ok(a) && b > 0 ? a / b : null);
+const fmtX = r => ok(r) ? fmt(r, r < 0.095 ? 2 : 1) + "×" : "—";
+
+// ---- index helpers ------------------------------------------------------
+const idxOf = {};   // nivel -> Map(id -> index)
+const NAMES = {};   // nivel -> unidades.json
+async function units(nivel) {
+  const U = await load(nivel, "unidades");
+  if (!idxOf[nivel]) idxOf[nivel] = new Map(U.ids.map((id, i) => [id, i]));
+  return U;
+}
+function nameOf(nivel, id) {
+  const U = NAMES[nivel];
+  return U ? U.nombres[idxOf[nivel].get(id)] || id : id;
+}
+const contextOf = (nivel, id) => nivel === "canton" ? nameOf("provincia", id.slice(0, 2)) : "";
+const impuesto = id => META.impuestos.find(x => x.id === id);
+const compra = id => CM.variables.find(x => x.id === id);
+const natPC = id => META.nacional.recaudado[id] / META.nacional.poblacion;
+const natComPC = id => CM.nacional[id] / META.nacional.poblacion;
+// variables offered by the current tema
+function vars(tema = state.tema) {
+  if (tema === "rec") return META.impuestos;
+  if (tema === "com") return CM.variables;
+  return REL_IDS.map(compra);
+}
+const varInfo = (id = state.v) => vars().find(x => x.id === id);
+
+// ======================================================================
+// Metric computation
+// ======================================================================
+async function compute(nivel) {
+  const [U, R, C] = await Promise.all([units(nivel), load(nivel, "recaudacion"),
+                                       state.tema === "rec" ? null : load(nivel, "compras")]);
+  const kt = R.impuestos.indexOf("total");
+  let vals;
+  if (state.tema === "rel") {
+    const k = C.variables.indexOf(state.v);
+    vals = U.ids.map((_, i) => { const r = R.recaudado[kt][i]; return r > 0 ? 100 * C.adjudicado[k][i] / r : null; });
+  } else {
+    const rec = state.tema === "rec";
+    const M = rec ? R.recaudado : C.adjudicado, keys = rec ? R.impuestos : C.variables;
+    const k = keys.indexOf(state.v), kT = keys.indexOf("total");
+    const natTot = rec ? META.nacional.recaudado[state.v] : CM.nacional[state.v];
+    vals = U.ids.map((_, i) => {
+      const r = M[k][i], p = R.poblacion[i], t = M[kT][i];
+      if (!ok(r)) return null;
+      return state.med === "pc" ? (p > 0 ? r / p : null)
+           : state.med === "usd" ? r
+           : state.med === "part" ? (t > 0 ? 100 * r / t : null)
+           : (natTot > 0 ? 100 * r / natTot : null);
+    });
+  }
+  // rank (1 = highest) among units with data
+  const order = U.ids.map((_, i) => i).filter(i => ok(vals[i])).sort((a, b) => vals[b] - vals[a]);
+  const rank = new Array(U.ids.length).fill(null);
+  order.forEach((i, j) => (rank[i] = j + 1));
+  return { U, R, vals, order, rank };
+}
+
+// ---- classing: up to 6 quantile classes over the positive values; exact zeros apart
+function quantile(s, q) {
+  if (!s.length) return 0;
+  const p = (s.length - 1) * q, lo = Math.floor(p), hi = Math.ceil(p);
+  return s[lo] + (s[hi] - s[lo]) * (p - lo);
+}
+function seqScale(vals, ramp) {
+  const s = vals.filter(v => ok(v) && v > 0).sort((x, y) => x - y);
+  if (!s.length) return { edges: [], colors: [ramp[0]] };
+  let edges = [1, 2, 3, 4, 5].map(j => sig2(quantile(s, j / 6)));
+  edges = edges.filter((e, i) => e > s[0] && (i === 0 || e > edges[i - 1]));
+  const nc = edges.length + 1;
+  const pick = nc === 6 ? ramp : Array.from({ length: nc }, (_, j) => ramp[Math.round(j * 5 / Math.max(1, nc - 1))]);
+  return { edges, colors: pick };
+}
+const scaleFor = vals => state.tema === "rel" ? { edges: DIV_EDGES, colors: DIV, fixed: true }
+                                             : seqScale(vals, state.tema === "com" ? SEQ_COM : SEQ);
+function classify(v, edges) {
+  for (let j = 0; j < edges.length; j++) if (v < edges[j]) return j;
+  return edges.length;
+}
+
+// ======================================================================
+// Map
+// ======================================================================
+const protocol = new pmtiles.Protocol();
+maplibregl.addProtocol("pmtiles", protocol.tile);
+const tileUrl = n => "pmtiles://" + new URL(`assets/tiles/${n}.pmtiles`, location.href).href;
+
+const map = new maplibregl.Map({
+  container: "map",
+  style: "https://tiles.openfreemap.org/styles/positron",
+  bounds: ECUADOR, fitBoundsOptions: { padding: 20 },
+  minZoom: 3.5, maxZoom: 14, dragRotate: false, pitchWithRotate: false,
+  attributionControl: { compact: true, customAttribution: "Datos: SRI 2024; SERCOP 2025 vía OCP Data Registry; INEC, proyecciones 2024 y CPV 2022" },
+});
+map.touchZoomRotate.disableRotation();
+map.on("error", e => console.error("map error:", e.error && e.error.message, e.sourceId || ""));
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
+
+let mapReady = false;
+map.on("load", () => {
+  const firstSymbol = map.getStyle().layers.find(l => l.type === "symbol")?.id;
+  for (const n of LEVELS) {
+    map.addSource(n, { type: "vector", url: tileUrl(n), promoteId: "id" });
+    const common = { source: n, "source-layer": n, layout: { visibility: "none" } };
+    map.addLayer({ ...common, id: `fill-${n}`, type: "fill",
+      paint: { "fill-color": NODATA, "fill-opacity": 0.86 } }, firstSymbol);
+    map.addLayer({ ...common, id: `line-${n}`, type: "line",
+      paint: { "line-color": "#ffffff",
+               "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.4, 12, 1.4],
+               "line-opacity": 0.85 } }, firstSymbol);
+  }
+  // provincia borders above cantón fills
+  map.addLayer({ id: "ctx-provincia", type: "line", source: "provincia", "source-layer": "provincia",
+    layout: { visibility: "none" }, paint: { "line-color": "#6b6a65",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 10, 1.6] } }, firstSymbol);
+  // hover + selection outline
+  for (const n of LEVELS) {
+    map.addLayer({ id: `hl-${n}`, type: "line", source: n, "source-layer": n, layout: { visibility: "none" },
+      paint: { "line-color": "#111111",
+               "line-width": ["case", ["boolean", ["feature-state", "sel"], false], 2.6,
+                                      ["boolean", ["feature-state", "hover"], false], 1.4, 0] } });
+  }
+  // basemap labels in Spanish where available
+  for (const l of map.getStyle().layers) {
+    if (l.type === "symbol" && l.layout && JSON.stringify(l.layout["text-field"] || "").includes("name")) {
+      map.setLayoutProperty(l.id, "text-field", ["coalesce", ["get", "name:es"], ["get", "name"]]);
+    }
+  }
+  mapReady = true;
+  if (state.view) map.jumpTo(state.view);
+  render();
+  map.on("moveend", writeHash);
+});
+
+// ---- render current state onto the map ----------------------------------
+let token = 0, current = null;
+async function render() {
+  if (!mapReady || !META || !CM) return;
+  const my = ++token, nivel = state.nivel;
+  const slow = setTimeout(() => (document.getElementById("legend-loading").style.display = "block"), 150);
+  let res;
+  try { res = await compute(nivel); }
+  catch (e) { console.error(e); clearTimeout(slow); document.getElementById("legend-loading").textContent = "No se pudieron cargar los datos."; return; }
+  clearTimeout(slow);
+  document.getElementById("legend-loading").style.display = "none";
+  if (my !== token) return;
+
+  const scale = scaleFor(res.vals);
+  const ids = res.U.ids;
+  const cls = new Int8Array(ids.length);
+  for (let i = 0; i < ids.length; i++) {
+    const v = res.vals[i];
+    const c = !ok(v) ? -1 : v === 0 && !scale.fixed ? -3 : classify(v, scale.edges);
+    cls[i] = c;
+    map.setFeatureState({ source: nivel, sourceLayer: nivel, id: ids[i] }, { c });
+  }
+  const expr = ["match", ["to-number", ["coalesce", ["feature-state", "c"], -1]], -3, ZERO];
+  scale.colors.forEach((col, j) => expr.push(j, col));
+  expr.push(NODATA);
+  map.setPaintProperty(`fill-${nivel}`, "fill-color", expr);
+
+  for (const n of LEVELS) {
+    const vis = n === nivel ? "visible" : "none";
+    for (const p of ["fill", "line", "hl"]) map.setLayoutProperty(`${p}-${n}`, "visibility", vis);
+  }
+  map.setLayoutProperty("ctx-provincia", "visibility", nivel === "canton" ? "visible" : "none");
+
+  current = { nivel, res, scale, cls };
+  renderLegend();
+  renderRanking();
+  renderDetail();
+  writeHash();
+}
+
+// ---- hover tooltip ---------------------------------------------------------
+const tip = document.getElementById("tooltip");
+let hovered = null;
+function setHover(id) {
+  if (hovered && hovered.id === id && hovered.nivel === state.nivel) return;
+  if (hovered) map.setFeatureState({ source: hovered.nivel, sourceLayer: hovered.nivel, id: hovered.id }, { hover: false });
+  hovered = id ? { nivel: state.nivel, id } : null;
+  if (hovered) map.setFeatureState({ source: state.nivel, sourceLayer: state.nivel, id }, { hover: true });
+}
+map.on("mousemove", e => {
+  if (!current) return;
+  const f = map.queryRenderedFeatures(e.point, { layers: [`fill-${state.nivel}`] })[0];
+  if (!f) { setHover(null); tip.style.display = "none"; map.getCanvas().style.cursor = ""; return; }
+  const id = f.properties.id, i = idxOf[state.nivel].get(id);
+  setHover(id);
+  map.getCanvas().style.cursor = "pointer";
+  const v = i === undefined ? null : current.res.vals[i];
+  const rk = i === undefined ? null : current.res.rank[i];
+  const ctx = contextOf(state.nivel, id);
+  tip.innerHTML = `<div class="tt-name">${esc(nameOf(state.nivel, id))}</div>
+    ${ctx ? `<div class="dim">${esc(ctx)}</div>` : ""}
+    <div class="tt-val">${fmtVal(v)}</div>
+    <div class="tt-note">${esc(shortMetric())}${rk ? ` · puesto ${rk} de ${current.res.order.length}` : ""}</div>`;
+  const W = map.getContainer().clientWidth, H = map.getContainer().clientHeight;
+  tip.style.display = "block";
+  const x = e.point.x + 14 + tip.offsetWidth > W ? e.point.x - 14 - tip.offsetWidth : e.point.x + 14;
+  const y = Math.min(e.point.y + 14, H - tip.offsetHeight - 6);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+});
+map.on("mouseout", () => { setHover(null); tip.style.display = "none"; });
+map.on("movestart", () => { setHover(null); tip.style.display = "none"; });
+map.on("click", e => {
+  const f = map.queryRenderedFeatures(e.point, { layers: [`fill-${state.nivel}`] })[0];
+  select(f ? f.properties.id : null);
+});
+
+function select(id) {
+  if (state.sel && state.selNivel) {
+    map.setFeatureState({ source: state.selNivel, sourceLayer: state.selNivel, id: state.sel }, { sel: false });
+  }
+  state.sel = id; state.selNivel = id ? state.nivel : null;
+  if (id) map.setFeatureState({ source: state.nivel, sourceLayer: state.nivel, id }, { sel: true });
+  renderDetail();
+  renderRanking();
+  writeHash();
+  if (id && innerWidth <= 760) setPanel(true);
+}
+function zoomTo(nivel, id) {
+  const b = NAMES[nivel].bbox[idxOf[nivel].get(id)];
+  if (b) map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 50, maxZoom: nivel === "provincia" ? 9 : 11 });
+}
+
+// ======================================================================
+// Controls
+// ======================================================================
+function medDisabled(m) { return m === "part" && state.v === "total"; }
+function fixState() {   // keep v and med valid for the current tema
+  if (!varInfo()) state.v = "total";
+  const meds = medidas().map(m => m[0]);
+  if (!meds.includes(state.med)) state.med = meds[0];
+  if (medDisabled(state.med)) state.med = "pc";
+}
+function buildControls() {
+  const segN = document.getElementById("seg-nivel");
+  segN.innerHTML = LEVELS.map(n => `<button type="button" data-v="${n}">${LEVEL_LABEL[n]}</button>`).join("");
+  segN.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (state.sel) select(null);
+    state.nivel = b.dataset.v; syncControls(); render();
+  };
+  const segT = document.getElementById("seg-tema");
+  segT.innerHTML = TEMAS.map(([v, l]) => `<button type="button" data-v="${v}">${l}</button>`).join("");
+  segT.onclick = e => {
+    const b = e.target.closest("button"); if (!b || b.dataset.v === state.tema) return;
+    state.tema = b.dataset.v; fixState(); syncControls(); render();
+  };
+  const selI = document.getElementById("sel-imp");
+  selI.onchange = () => { state.v = selI.value; fixState(); syncControls(); render(); };
+  document.getElementById("seg-med").onclick = e => {
+    const b = e.target.closest("button"); if (!b || b.disabled) return;
+    state.med = b.dataset.v; syncControls(); render();
+  };
+  document.getElementById("seg-rank").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state.orden = b.dataset.v;
+    document.querySelectorAll("#seg-rank button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === state.orden));
+    renderRanking();
+  };
+}
+function syncControls() {
+  document.querySelectorAll("#seg-nivel button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.nivel));
+  document.querySelectorAll("#seg-tema button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.tema));
+  document.getElementById("lbl-imp").textContent = VAR_LABEL[state.tema];
+  // options, grouped when the variables carry a grupo
+  const vs = vars(), groups = [];
+  for (const x of vs) {
+    const g = state.tema === "com" ? x.grupo : "";
+    if (!groups.length || groups[groups.length - 1][0] !== g) groups.push([g, []]);
+    groups[groups.length - 1][1].push(x);
+  }
+  const opt = x => `<option value="${x.id}">${esc(x.label)}</option>`;
+  const selI = document.getElementById("sel-imp");
+  selI.innerHTML = groups.map(([g, xs]) => g ? `<optgroup label="${esc(g)}">${xs.map(opt).join("")}</optgroup>` : xs.map(opt).join("")).join("");
+  selI.value = state.v;
+  document.getElementById("imp-desc").textContent = varInfo().desc;
+  const meds = medidas();
+  document.getElementById("field-med").style.display = meds.length > 1 ? "" : "none";
+  document.getElementById("seg-med").innerHTML = meds.map(([v, l]) => {
+    const dis = medDisabled(v);
+    return `<button type="button" data-v="${v}" aria-pressed="${v === state.med}" ${dis ? "disabled title='Elija una categoría específica'" : ""}>${l}</button>`;
+  }).join("");
+}
+
+// ======================================================================
+// Legend
+// ======================================================================
+function shortMetric() {
+  if (state.tema === "rel") return `${varInfo().label} 2025 por cada $100 recaudados en 2024`;
+  const y = state.tema === "com" ? 2025 : 2024;
+  return { pc: `Dólares por habitante, ${y}`, usd: state.tema === "com" ? "Adjudicado en 2025" : "Recaudación 2024",
+           part: `Parte del total de la unidad`, nac: `Parte del total nacional` }[state.med];
+}
+function renderLegend() {
+  const { scale, cls, nivel } = current;
+  const lab = varInfo().label, unidad = nivel === "canton" ? "cantón" : "provincia";
+  let title, sub;
+  if (state.tema === "rel") {
+    title = `${lab}: dólares adjudicados en 2025 por cada $100 recaudados en 2024`;
+    sub = "Azul: recauda más de lo que contratan sus entidades · naranja: contratan más de lo que recauda";
+  } else {
+    const com = state.tema === "com", y = com ? 2025 : 2024;
+    title = {
+      pc: `${lab}: dólares por habitante, ${y}`,
+      usd: `${lab}: ${com ? "monto adjudicado" : "recaudación"} ${y}`,
+      part: `${lab}: % de ${com ? "las compras" : "la recaudación"} total de cada ${unidad}`,
+      nac: `${lab}: % del total nacional`,
+    }[state.med];
+    sub = state.med === "pc" ? "Población proyectada por el INEC para 2024"
+        : com ? "Según la sede de la entidad compradora" : "Según domicilio del contribuyente";
+  }
+  sub += " · " + LEVEL_PLURAL[nivel];
+  document.getElementById("legend-title").textContent = title;
+  document.getElementById("legend-sub").textContent = sub;
+
+  const counts = new Array(scale.colors.length).fill(0);
+  let nZero = 0, nNo = 0;
+  cls.forEach(c => { c >= 0 ? counts[c]++ : c === -3 ? nZero++ : nNo++; });
+  const e = scale.edges;
+  const rows = scale.colors.map((col, j) => {
+    let t = j === 0 ? `menos de ${fmtEdge(e[0])}` : j === e.length ? `${fmtEdge(e[e.length - 1])} o más` : `${fmtEdge(e[j - 1])} a ${fmtEdge(e[j])}`;
+    if (!e.length) t = "todas las unidades";
+    if (scale.fixed && j === 3) t += " (parecido)";
+    return `<div class="lg-row"><span class="sw" style="background:${col}"></span><span>${t}</span><span class="dim" style="margin-left:auto">${fmt(counts[j])}</span></div>`;
+  });
+  const zeroLab = state.tema === "rec" ? "Sin recaudación (cero)" : "Sin compras (cero)";
+  const extra = (nZero ? `<div class="lg-row"><span class="sw" style="background:${ZERO}"></span><span>${zeroLab}</span><span class="dim" style="margin-left:auto">${fmt(nZero)}</span></div>` : "")
+              + (nNo ? `<div class="lg-row"><span class="sw sw-nodata"></span><span>Sin datos</span><span class="dim" style="margin-left:auto">${fmt(nNo)}</span></div>` : "");
+  const note = scale.fixed
+    ? `Cortes fijos, simétricos alrededor de $100 (1,1×, 3× y 10× por encima o por debajo). Número de ${LEVEL_PLURAL[nivel]} por clase a la derecha.`
+    : `Clases por cuantiles: cada color reúne un número parecido de ${LEVEL_PLURAL[nivel]}. Número de unidades por clase a la derecha.`;
+  document.getElementById("legend-rows").innerHTML = rows.join("") +
+    (extra ? `<div class="lg-extra">${extra}</div>` : "") + `<div class="note">${note}</div>`;
+}
+
+// ======================================================================
+// Ranking
+// ======================================================================
+function renderRanking() {
+  if (!current) return;
+  const { nivel, res } = current;
+  document.getElementById("rank-title").textContent = `${LEVEL_PLURAL[nivel][0].toUpperCase() + LEVEL_PLURAL[nivel].slice(1)} · ${varInfo().label}`;
+  const list = state.orden === "desc" ? res.order.slice(0, RANK_N) : res.order.slice(-RANK_N).reverse();
+  const el = document.getElementById("rank");
+  el.innerHTML = list.map(i => {
+    const id = res.U.ids[i], ctx = contextOf(nivel, id);
+    return `<li data-id="${id}" class="${id === state.sel ? "on" : ""}" tabindex="0">
+      <span class="pos-n">${res.rank[i]}</span>
+      <span>${esc(res.U.nombres[i])}${ctx ? `<span class="ctx">${esc(ctx)}</span>` : ""}</span>
+      <span class="v">${fmtVal(res.vals[i])}</span></li>`;
+  }).join("");
+  el.onclick = ev => { const li = ev.target.closest("li[data-id]"); if (li) { zoomTo(nivel, li.dataset.id); select(li.dataset.id); } };
+  el.onkeydown = ev => { if (ev.key === "Enter") el.onclick(ev); };
+}
+
+// ======================================================================
+// Detail panel
+// ======================================================================
+// one table row: label + bar (unit filled, Ecuador outline) + USD/hab + % + ratio vs Ecuador
+function barRow(lab, pc, nat, part, max, on, unitName) {
+  const x = ratio(pc, nat);
+  const cl = !ok(x) ? "" : x >= 1.05 ? "pos" : x <= 0.95 ? "neg" : "";
+  return `<tr class="${on ? "on" : ""}"><td><span class="cat-name">${esc(lab)}</span>
+      <div class="track" title="${esc(unitName)}: ${fmtPC(pc)} · Ecuador: ${fmtPC(nat)}">
+        ${(pc || 0) > 0 ? `<div class="bu" style="width:${Math.min(100, pc / max * 100)}%"></div>` : ""}
+        <div class="bn" style="width:${Math.min(100, nat / max * 100)}%"></div></div></td>
+    <td>${fmtPC(pc)}</td><td>${fmtPct(part)}</td><td class="${cl}">${fmtX(x)}</td></tr>`;
+}
+async function renderDetail() {
+  const body = document.getElementById("detail-body"), empty = document.getElementById("detail-empty");
+  if (!state.sel || !META || !CM) { body.innerHTML = ""; empty.style.display = "block"; return; }
+  empty.style.display = "none";
+  const nivel = state.selNivel || state.nivel, id = state.sel;
+  const [U, R, C] = await Promise.all([units(nivel), load(nivel, "recaudacion"), load(nivel, "compras")]);
+  const i = idxOf[nivel].get(id);
+  if (i === undefined) { body.innerHTML = `<p class="dim">Sin datos para ${esc(id)}.</p>`; return; }
+  if (state.sel !== id) return;
+  const pob = R.poblacion[i], kt = R.impuestos.indexOf("total"), tot = R.recaudado[kt][i];
+  const cv = k => C.adjudicado[C.variables.indexOf(k)][i];
+  const ctot = cv("total"), cgad = cv("gad");
+  const ctx = contextOf(nivel, id), unitName = nameOf(nivel, id);
+  const rk = current && current.nivel === nivel ? current.res.rank[i] : null;
+  const natPob = META.nacional.poblacion, natRec = META.nacional.recaudado.total;
+
+  let h = `<h2 class="d-title">${esc(unitName)}</h2>
+    <div class="d-ctx">${LEVEL_LABEL[nivel]}${ctx ? " · " + esc(ctx) : ""} · código ${esc(id)}</div>`;
+  if (rk) h += `<span class="badge">Puesto ${rk} de ${current.res.order.length} · ${esc(varInfo().label)}, ${MED_SHORT[state.med]}</span>`;
+  h += `<div class="kpis">
+      <div class="kpi"><div class="stat-label">Población 2024</div><div class="stat-value">${fmt(pob)}</div></div>
+      <div class="kpi"><div class="stat-label">Recaudación 2024</div><div class="stat-value">${fmtUSD(tot)}</div><div class="kpi-sub">${fmtPC(tot / pob)} por hab.</div></div>
+      <div class="kpi"><div class="stat-label">Compras 2025</div><div class="stat-value">${fmtUSD(ctot)}</div><div class="kpi-sub">${fmtPC(ctot / pob)} por hab.</div></div>
+    </div>`;
+  const r100 = tot > 0 ? 100 * ctot / tot : null, g100 = tot > 0 ? 100 * cgad / tot : null;
+  h += `<p class="d-rel">Por cada <b>$100</b> recaudados, sus entidades adjudicaron <b>${fmtR(r100)}</b>
+        y sus gobiernos locales <b>${fmtR(g100)}</b>.
+        <span class="dim">Ecuador: ${fmtR(100 * CM.nacional.total / natRec)} y ${fmtR(100 * CM.nacional.gad / natRec)}.</span></p>`;
+
+  const head = `<div class="series-key"><span class="key"><span class="key-u"></span>${LEVEL_LABEL[nivel]} (barras)</span><span class="key"><span class="key-n"></span>Ecuador (contorno)</span></div>
+    <table><thead><tr><th></th><th>USD/hab</th><th>%</th><th>vs. Ecuador</th></tr></thead><tbody>`;
+  if (state.tema === "rec") {
+    const rows = R.impuestos.map((imp, k) => {
+      const r = R.recaudado[k][i];
+      return { imp, pc: pob > 0 ? r / pob : null, nat: natPC(imp), part: tot > 0 ? 100 * r / tot : null };
+    });
+    const types = rows.filter(r => r.imp !== "total");
+    const max = Math.max(1, ...types.flatMap(r => [r.pc || 0, r.nat || 0]));
+    h += `<div class="sub-h">Recaudación por habitante según impuesto</div>
+      <div class="dim" style="font-size:12px">% = parte de la recaudación de ${esc(unitName)}</div>` + head;
+    for (const r of types) h += barRow(impuesto(r.imp).label, r.pc, r.nat, r.part, max, r.imp === state.v, unitName);
+    const t = rows.find(r => r.imp === "total"), xt = ratio(t.pc, t.nat);
+    h += `<tr class="sum ${state.v === "total" ? "on" : ""}"><td>Total</td><td>${fmtPC(t.pc)}</td><td>100 %</td>
+          <td class="${xt >= 1.05 ? "pos" : xt <= 0.95 ? "neg" : ""}">${fmtX(xt)}</td></tr></tbody></table>
+      <div class="note">«vs. Ecuador» divide el valor por habitante de la unidad entre el promedio nacional (${fmtPC(t.nat)} en total).</div>`;
+  } else {
+    // compras: one table per group, all shares over the unit's total compras
+    const groups = [];
+    for (const x of CM.variables) {
+      if (x.id === "total") continue;
+      if (!groups.length || groups[groups.length - 1][0] !== x.grupo) groups.push([x.grupo, []]);
+      groups[groups.length - 1][1].push(x);
+    }
+    const pcOf = k => pob > 0 ? cv(k) / pob : null;
+    const max = Math.max(1, ...CM.variables.filter(x => x.id !== "total").flatMap(x => [pcOf(x.id) || 0, natComPC(x.id)]));
+    h += `<div class="sub-h">Compras 2025 por habitante</div>
+      <div class="dim" style="font-size:12px">% = parte de las compras de ${esc(unitName)}</div>` + head;
+    for (const [g, xs] of groups) {
+      if (g !== "Total") h += `<tr><td colspan="4" class="grp">${esc(g)}</td></tr>`;
+      for (const x of xs) h += barRow(x.label, pcOf(x.id), natComPC(x.id), ctot > 0 ? 100 * cv(x.id) / ctot : null, max, x.id === state.v, unitName);
+    }
+    const xt = ratio(pcOf("total"), natComPC("total"));
+    h += `<tr class="sum ${state.v === "total" ? "on" : ""}"><td>Compras totales</td><td>${fmtPC(pcOf("total"))}</td><td>100 %</td>
+          <td class="${xt >= 1.05 ? "pos" : xt <= 0.95 ? "neg" : ""}">${fmtX(xt)}</td></tr></tbody></table>
+      <div class="note">Las obras por área suman el total de «Obras». Promedio nacional: ${fmtPC(natComPC("total"))} por habitante. Las compras se ubican en la sede de la entidad compradora.</div>`;
+  }
+  body.innerHTML = h;
+}
+
+// ======================================================================
+// Search
+// ======================================================================
+let INDEX = [];
+function buildIndex() {
+  INDEX = [];
+  for (const n of LEVELS) {
+    const U = NAMES[n];
+    U.ids.forEach((id, i) => INDEX.push({ n, id, i, name: U.nombres[i], key: norm(U.nombres[i]),
+      ctx: LEVEL_LABEL[n] + (n === "provincia" ? "" : " · " + contextOf(n, id)) }));
+  }
+}
+const input = document.getElementById("search"), list = document.getElementById("results");
+let hits = [], active = -1;
+input.addEventListener("input", () => {
+  const q = norm(input.value.trim());
+  if (q.length < 2) { list.style.display = "none"; hits = []; return; }
+  const rank = { provincia: 0, canton: 1 };
+  hits = INDEX.filter(x => x.key.includes(q))
+    .sort((a, b) => (b.key.startsWith(q) - a.key.startsWith(q)) || rank[a.n] - rank[b.n] || a.key.localeCompare(b.key))
+    .slice(0, 8);
+  active = hits.length ? 0 : -1;
+  drawHits();
+});
+function drawHits() {
+  list.innerHTML = hits.length ? hits.map((h, j) =>
+    `<li role="option" data-j="${j}" aria-selected="${j === active}">${esc(h.name)}<span class="ctx">${esc(h.ctx)}</span></li>`).join("")
+    : `<li class="dim">Sin resultados</li>`;
+  list.style.display = "block";
+}
+input.addEventListener("keydown", e => {
+  if (!hits.length) return;
+  if (e.key === "ArrowDown") { active = (active + 1) % hits.length; drawHits(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { active = (active - 1 + hits.length) % hits.length; drawHits(); e.preventDefault(); }
+  else if (e.key === "Enter" && active >= 0) { go(hits[active]); e.preventDefault(); }
+  else if (e.key === "Escape") list.style.display = "none";
+});
+list.addEventListener("mousedown", e => { const li = e.target.closest("li[data-j]"); if (li) go(hits[+li.dataset.j]); });
+input.addEventListener("blur", () => setTimeout(() => (list.style.display = "none"), 150));
+function go(h) {
+  list.style.display = "none"; input.value = h.name; input.blur();
+  zoomTo(h.n, h.id);
+  if (h.n !== state.nivel) {   // switch level so the searched unit can be selected
+    if (state.sel) select(null);
+    state.nivel = h.n; syncControls(); render();
+  }
+  select(h.id);
+}
+
+// ======================================================================
+// URL hash (shareable state)
+// ======================================================================
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (LEVELS.includes(p.get("n"))) state.nivel = p.get("n");
+  if (TEMAS.some(t => t[0] === p.get("th"))) state.tema = p.get("th");
+  if (vars().some(x => x.id === p.get("t"))) state.v = p.get("t");
+  if (p.get("m")) state.med = p.get("m");
+  fixState();
+  if (p.get("s")) { state.sel = p.get("s"); state.selNivel = state.nivel; }
+  const z = parseFloat(p.get("z")), ll = (p.get("ll") || "").split(",").map(Number);
+  if (Number.isFinite(z) && ll.length === 2 && ll.every(Number.isFinite)) state.view = { zoom: z, center: [ll[1], ll[0]] };
+}
+let hashTimer = null;
+function writeHash() {
+  clearTimeout(hashTimer);
+  hashTimer = setTimeout(() => {
+    const c = map.getCenter();
+    const p = new URLSearchParams({ n: state.nivel, th: state.tema, t: state.v, m: state.med,
+      z: map.getZoom().toFixed(2), ll: `${c.lat.toFixed(4)},${c.lng.toFixed(4)}` });
+    if (state.sel) p.set("s", state.sel);
+    history.replaceState(null, "", "#" + p.toString());
+  }, 250);
+}
+
+// ======================================================================
+// Mobile panel
+// ======================================================================
+const panel = document.getElementById("panel"), toggle = document.getElementById("panel-toggle");
+function setPanel(open) {
+  panel.classList.toggle("collapsed", !open);
+  toggle.setAttribute("aria-expanded", open);
+  toggle.querySelector("span").textContent = open ? "▾" : "▴";
+  setTimeout(() => map.resize(), 220);
+}
+toggle.onclick = () => setPanel(panel.classList.contains("collapsed"));
+
+// ======================================================================
+// Start
+// ======================================================================
+(async function start() {
+  [META, CM] = await Promise.all(["meta", "compras_meta"].map(f =>
+    fetch(`assets/data/${f}.json`).then(r => { if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r.json(); })));
+  await Promise.all(LEVELS.map(async n => (NAMES[n] = await units(n))));
+  readHash();
+  buildControls(); syncControls(); buildIndex();
+  const N = META.nacional;
+  document.getElementById("stats").innerHTML = `
+    <div class="stat"><span class="stat-label">Recaudación ${META.anio}</span><span class="stat-value">${fmtUSD(N.recaudado.total)} · ${fmtPC(N.recaudado.total / N.poblacion)}/hab</span></div>
+    <div class="stat"><span class="stat-label">Compras públicas ${CM.anio}</span><span class="stat-value">${fmtUSD(CM.nacional.total)} · ${fmtPC(CM.nacional.total / N.poblacion)}/hab</span></div>
+    <div class="stat"><span class="stat-label">Población ${META.anio}</span><span class="stat-value">${fmt(N.poblacion)}</span></div>`;
+  if (state.sel) {  // restore selection from URL once the map is ready
+    const restore = () => { const id = state.sel; state.sel = null; select(id); };
+    mapReady ? restore() : map.once("idle", restore);
+  }
+  render();
+})().catch(err => {
+  console.error(err);
+  document.getElementById("legend-title").textContent = "No se pudieron cargar los datos del mapa.";
+});
+</script>
+</body>
+</html>

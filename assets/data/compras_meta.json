@@ -1,0 +1,123 @@
+{
+ "anio": 2025,
+ "variables": [
+  {
+   "id": "total",
+   "label": "Compras totales",
+   "grupo": "Total",
+   "desc": "Todo lo adjudicado en procesos de contratación publicados en 2025, por cualquier entidad pública con sede en la unidad"
+  },
+  {
+   "id": "gad",
+   "label": "Gobiernos locales",
+   "grupo": "Total",
+   "desc": "Municipios (con sus empresas y bomberos), prefecturas y juntas parroquiales"
+  },
+  {
+   "id": "obras",
+   "label": "Obras",
+   "grupo": "Por tipo de compra",
+   "desc": "Procesos de obra: construcción, vías, redes, edificios"
+  },
+  {
+   "id": "bienes",
+   "label": "Bienes",
+   "grupo": "Por tipo de compra",
+   "desc": "Compra de bienes fuera del catálogo electrónico"
+  },
+  {
+   "id": "servicios",
+   "label": "Servicios",
+   "grupo": "Por tipo de compra",
+   "desc": "Servicios y consultorías"
+  },
+  {
+   "id": "catalogo",
+   "label": "Catálogo electrónico",
+   "grupo": "Por tipo de compra",
+   "desc": "Órdenes de compra del catálogo electrónico. Incompleto: faltan 6 meses de 2025 en la fuente"
+  },
+  {
+   "id": "municipal",
+   "label": "Municipios",
+   "grupo": "Por quién compra",
+   "desc": "GAD municipales y metropolitanos, sus empresas públicas, cuerpos de bomberos y mancomunidades"
+  },
+  {
+   "id": "provincial",
+   "label": "Prefecturas",
+   "grupo": "Por quién compra",
+   "desc": "GAD provinciales. Se ubican en la capital de la provincia aunque la obra sea en otro cantón"
+  },
+  {
+   "id": "parroquial",
+   "label": "Juntas parroquiales",
+   "grupo": "Por quién compra",
+   "desc": "GAD parroquiales rurales"
+  },
+  {
+   "id": "central",
+   "label": "Gobierno central y otros",
+   "grupo": "Por quién compra",
+   "desc": "Ministerios, hospitales, universidades, IESS, empresas públicas nacionales (CELEC, CNEL, Petroecuador) y demás"
+  },
+  {
+   "id": "ob_vialidad",
+   "label": "Obras: vías",
+   "grupo": "Obras por área",
+   "desc": "Vías, calles, puentes, asfaltado, lastrado, aceras"
+  },
+  {
+   "id": "ob_agua",
+   "label": "Obras: agua, alcantarillado y riego",
+   "grupo": "Obras por área",
+   "desc": "Agua potable, alcantarillado, drenaje pluvial, riego"
+  },
+  {
+   "id": "ob_edif",
+   "label": "Obras: edificios",
+   "grupo": "Obras por área",
+   "desc": "Escuelas, centros de salud, mercados, vivienda"
+  },
+  {
+   "id": "ob_elec",
+   "label": "Obras: electricidad",
+   "grupo": "Obras por área",
+   "desc": "Redes eléctricas, alumbrado, centrales"
+  },
+  {
+   "id": "ob_espacio",
+   "label": "Obras: espacio público y deporte",
+   "grupo": "Obras por área",
+   "desc": "Parques, plazas, canchas, regeneración urbana"
+  },
+  {
+   "id": "ob_otras",
+   "label": "Obras: otras",
+   "grupo": "Obras por área",
+   "desc": "Obras sin área identificable en su descripción"
+  }
+ ],
+ "nacional": {
+  "total": 4153528566,
+  "gad": 1859878511,
+  "obras": 1250728037,
+  "bienes": 1124928128,
+  "servicios": 1219953857,
+  "catalogo": 557918544,
+  "municipal": 1352305303,
+  "provincial": 436709877,
+  "parroquial": 70863331,
+  "central": 2293650059,
+  "ob_vialidad": 610520004,
+  "ob_agua": 177447871,
+  "ob_edif": 160272676,
+  "ob_elec": 106182763,
+  "ob_espacio": 95899991,
+  "ob_otras": 100404752
+ },
+ "fuentes": [
+  "SERCOP, datos abiertos de contratación pública (OCDS), vía OCP Data Registry, publicación 110 (corte 10-nov-2026)",
+  "INEC, Proyecciones poblacionales cantonales (revisión 2024), población a 2024"
+ ]
+}
